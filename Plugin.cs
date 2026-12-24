@@ -1,4 +1,4 @@
-// SnsLongReach 1.0.0: makes the main player's Sword & Shield attack hitboxes bigger (about twice the reach by default).
+// SnsLongReach 1.0.1: makes the main player's Sword & Shield attack hitboxes bigger (about twice the reach by default).
 //
 // Where the hitbox shapes live (layouts from SharpPluginLoader 2.0's source, exe build 421810):
 //   collision component (player or weapon +0x6A8, cpObjCollision) -> +0xD0 x8 rObjCollision (path +0x0C, "wp01")
@@ -19,17 +19,8 @@
 // (DTI), and the type lookup is only called after the object's vtable was checked to be inside the game's exe.
 // Nothing at all is done when the exe is not build 421810 (PE timestamp 0x66D13CB6). The game data is reloaded from
 // the files, so nothing stays changed after the game is closed; the values this plugin changed are written back when
-// Enabled is turned off, when the main player stops holding Sword & Shield, when SoloOnly finds another hunter, and when
-// the plugin is unloaded, but only while the entry still holds exactly the values this plugin wrote and still sits in
-// the same place of its rCollGeom.
-//
-// SoloOnly (default false): when true, the shapes are only changed while no other hunter is in your stage and the quest session
-// has at most one member (the same check as SlingerAutoLoad, reads only, every 0.25 s). One "not solo" reading writes
-// every changed shape back at once (RestoreAll, the same write-back as for a scale change); "solo" must then be read
-// for 2 s without a break before the next scan scales the loaded values again, so readings that change back and forth
-// cannot rescale at every check. No reading is taken while there is no main player; a pause of more than 1 s between
-// readings (a loading screen) also counts as "not solo", so after every load the shapes are written back and changed
-// again only after 2 s of solo readings.
+// Enabled is turned off, when the main player stops holding Sword & Shield, and when the plugin is unloaded, but only
+// while the entry still holds exactly the values this plugin wrote and still sits in the same place of its rCollGeom.
 //
 // Scale and RadiusScale can be changed while the game runs (for example from the optional menu mod ModMenu, F5). When
 // the clamped value differs from the one in use and has stayed the same for ScaleSettleSeconds (so dragging a slider
@@ -82,10 +73,6 @@ namespace SnsLongReach
         public bool WriteLog { get; set; } = false;
         // Write the world-space size of each hitbox of the main player when the game turns it on (read only). Needs WriteLog.
         public bool LogActiveHitboxes { get; set; } = false;
-        // true = only while no other hunter is in your stage and the quest session has at most one member; otherwise the
-        // changed shapes are written back, and they are changed again when you are alone again.
-        // false (the default) = also in multiplayer; then no solo reading is taken at all.
-        public bool SoloOnly { get; set; } = false;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -105,71 +92,11 @@ namespace SnsLongReach
         [FieldOffset(0x38)] public float EX; [FieldOffset(0x3C)] public float EY; [FieldOffset(0x40)] public float EZ;    // +0x50
     }
 
-    // Decides "solo" from single readings: one "not solo" reading turns it off at once; "solo" must be read without a
-    // break for SettleSeconds before it turns on again, so readings that change back and forth cannot switch the plugin
-    // on and off at every check. A pause of more than MaxGapSeconds between readings (no player, for example while
-    // loading) also turns it off, so after every loading screen solo must be read for SettleSeconds again (the other
-    // hunters and the quest session may not be filled in yet at the first readings). Starts off: nothing is done until
-    // solo has been read for SettleSeconds.
-    internal sealed class SoloGate
-    {
-        public const double CheckSeconds = 0.25, SettleSeconds = 2.0, MaxGapSeconds = 1.0;
-        public const string AfterPause = "waiting after a pause (loading)";
-        public bool Solo { get; private set; }
-        public string Reason { get; private set; } = "not checked yet";
-        // true while it is off only because of a pause (no "not solo" reading since), so the plugins need not log it
-        public bool OffForPauseOnly { get; private set; }
-        private double _next = double.MinValue, _soloSince = -1, _last = double.NaN;
-
-        // true when a reading is due now (at most every CheckSeconds)
-        public bool Due(double now)
-        {
-            if (now < _next) return false;
-            _next = now + CheckSeconds;
-            return true;
-        }
-
-        // reason: null when this reading says solo, otherwise why not. Returns true when Solo changed, and also when a
-        // gate that was off only because of a pause gets a real "not solo" reading (so the plugins can log it).
-        public bool Feed(double now, string reason)
-        {
-            bool changed = false;
-            if (!double.IsNaN(_last) && now - _last > MaxGapSeconds)
-            {
-                _soloSince = -1;
-                if (Solo)
-                {
-                    Solo = false;
-                    Reason = AfterPause;
-                    OffForPauseOnly = true;
-                    changed = true;
-                }
-            }
-            _last = now;
-            if (reason != null)
-            {
-                _soloSince = -1;
-                Reason = reason;
-                bool wasPauseOnly = OffForPauseOnly;
-                OffForPauseOnly = false;
-                if (!Solo) return changed || wasPauseOnly;
-                Solo = false;
-                return true;
-            }
-            if (Solo) return false;
-            if (_soloSince < 0) _soloSince = now;
-            if (now - _soloSince < SettleSeconds) return changed;
-            Solo = true;
-            Reason = null;
-            return true;
-        }
-    }
-
     public unsafe class Plugin : IPlugin
     {
         public string Name => "SnsLongReach";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.0";
+        private const string Ver = "1.0.1";
         private const uint Build421810 = 0x66D13CB6;
 
         private Config _config;
@@ -306,8 +233,11 @@ namespace SnsLongReach
 
         public PluginData Initialize() => new PluginData();
 
+        public void OnImGuiFreeRender() => EmbeddedModMenu.EmbeddedMenu.Draw();
+
         public void OnLoad()
         {
+            EmbeddedModMenu.EmbeddedMenu.Attach(this);
             try
             {
                 InitExeRange();
@@ -332,7 +262,7 @@ namespace SnsLongReach
                 uint stamp = ReadTimestamp();
                 _memOk = stamp == Build421810;
                 var msg = $"loaded {Ver}: enabled={_config.Enabled}, scale={_scale:0.###}, radius scale={_rscale:0.###}, files={string.Join(",", _files)}, " +
-                          $"only SnS={_config.OnlySwordAndShield}, solo only={_config.SoloOnly}, scan every {_config.ScanSeconds:0.##}s, write log={_config.WriteLog}, " +
+                          $"only SnS={_config.OnlySwordAndShield}, scan every {_config.ScanSeconds:0.##}s, write log={_config.WriteLog}, " +
                           $"log active hitboxes={_config.LogActiveHitboxes}, timestamp=0x{stamp:X8} ({(_memOk ? "421810, on" : "NOT 421810, OFF")}), " +
                           $"exe 0x{_exeLo:X}-0x{_exeHi:X}";
                 Write(msg);
@@ -347,6 +277,7 @@ namespace SnsLongReach
 
         public void OnUnload()
         {
+            EmbeddedModMenu.EmbeddedMenu.Detach();
             _stopping = true; // OnUpdate does nothing from here on
             try { if (_memOk) lock (_stateLock) RestoreAll("unload"); }
             catch (Exception e) { try { Log.Warn($"[SnsLongReach] restore on unload failed: {e.Message}"); } catch { } }
@@ -392,6 +323,7 @@ namespace SnsLongReach
 
         public void OnUpdate(float dt)
         {
+            EmbeddedModMenu.EmbeddedMenu.Update();
             if (_config == null || !_memOk || _stopping) return;
             lock (_stateLock)
             try
@@ -400,17 +332,15 @@ namespace SnsLongReach
                 double now = Now;
                 CheckScaleChange(now); // also while there is no player yet, so a value set early is in use for the first scan
                 var main = Player.MainPlayer;
-                if (main == null) return; // no solo reading without a player; the next reading after a pause turns solo off
+                if (main == null) return;
                 bool sns = IsSns(main);
-                if (UpdateSolo(main, now)) _nextScan = now; // the solo state changed: write back or scale again in this frame
-                bool soloOk = !_config.SoloOnly || _solo.Solo;
-                bool active = _config.Enabled && (!_config.OnlySwordAndShield || sns) && soloOk;
+                bool active = _config.Enabled && (!_config.OnlySwordAndShield || sns);
                 if (now >= _nextScan)
                 {
                     _nextScan = now + _config.ScanSeconds;
                     if (active) Scan(main);
                     else if (_recs.Count > 0)
-                        RestoreAll(!_config.Enabled ? "Enabled=false" : !soloOk ? $"not solo: {_solo.Reason}" : "not holding Sword & Shield");
+                        RestoreAll(!_config.Enabled ? "Enabled=false" : "not holding Sword & Shield");
                 }
                 if (Logging && _config.LogActiveHitboxes && sns) WatchActive(main);
             }
@@ -419,71 +349,6 @@ namespace SnsLongReach
                 Write($"update error: {e.GetType().Name}: {e.Message}");
                 WarnOnce(ref _warnedUpdate, $"update error: {e.GetType().Name}: {e.Message}");
             }
-        }
-
-        // ---------- SoloOnly: is another hunter here? (reads only) ----------
-        // offsets from the start of the exe (build 421810) of the pointers to the game's player manager (sPlayer) and to
-        // its network object (the quest session)
-        private const long RvaPlayerMgr = 0x500ECA0, RvaNet = 0x51C46B8;
-        private readonly SoloGate _solo = new();
-        private int _soloLogs;
-
-        private static bool TryReadBytes(long address, byte[] buf, int len)
-        {
-            if (address < 0x10000 || address >= 0x7FFF_FFFF_0000 || len <= 0 || len > buf.Length) return false;
-            fixed (byte* p = buf) return ReadProcessMemory(Self, new IntPtr(address), p, len, out var n) && n == len;
-        }
-
-        private static long Ptr(long address) => TryRead(address, out long v) && Plausible(v) ? v : 0;
-        private static byte U8(long address, byte fallback = 0xFF) => TryRead(address, out byte v) ? v : fallback;
-
-        // null when no other hunter is in the stage and the quest session has at most one member, otherwise why not.
-        // exe = start of the game's exe, pl = the main player's object.
-        internal static string NotSoloReason(long exe, long pl)
-        {
-            long sp = Ptr(exe + RvaPlayerMgr);
-            if (sp == 0) return "player list not readable";
-            // the player manager's 24 hunter slots: another active hunter object means another hunter in this stage
-            for (int i = 0; i < 24; i++)
-            {
-                long p = Ptr(sp + 0x58 + i * 0x740L);
-                if (p != 0 && p != pl && (U8(p + 0xC, 0) & 0xE) != 0) return "another hunter in the stage";
-            }
-            // the quest session (only while one is open): 16 member entries of 0x130 bytes, first byte != 0 when in use
-            long net = Ptr(exe + RvaNet);
-            long s0 = net != 0 ? Ptr(net + 0x258) : 0;
-            long db0 = s0 != 0 ? Ptr(s0 + 0x10) : 0;
-            if (db0 != 0 && (U8(db0 + 0xBFF0, 0) & 1) != 0)
-            {
-                var flags = new byte[16 * 0x130];
-                if (!TryReadBytes(db0 + 0x66D0, flags, flags.Length)) return "quest session not readable";
-                int members = 0;
-                for (int i = 0; i < 16; i++) if (flags[i * 0x130] != 0) members++;
-                if (members > 1) return $"{members} members in the quest session";
-            }
-            return null;
-        }
-
-        // Takes a solo reading at most every SoloGate.CheckSeconds while SoloOnly is on. Called inside _stateLock with the
-        // main player present. Returns true when the solo state changed (towards solo at most once every
-        // SoloGate.SettleSeconds; only the first changes go to the SharpPluginLoader log).
-        private bool UpdateSolo(Player main, double now)
-        {
-            if (!_config.SoloOnly || !_solo.Due(now)) return false;
-            string why;
-            try { why = NotSoloReason(_exeLo, main.Instance.ToInt64()); }
-            catch (Exception e) { why = "solo check failed: " + e.GetType().Name; }
-            if (!_solo.Feed(now, why)) return false;
-            var msg = _solo.Solo ? "solo: hitbox shapes may be changed again"
-                                 : $"not solo ({_solo.Reason}): changed hitbox shapes are written back";
-            Write(msg);
-            // the routine pause after a loading screen (and the "solo" after it) only goes to the plugin's own log
-            if (!_solo.OffForPauseOnly && _soloLogs < 20)
-            {
-                _soloLogs++;
-                try { Log.Info("[SnsLongReach] " + msg + (_soloLogs == 20 ? " (further changes are not logged here)" : "")); } catch { }
-            }
-            return true;
         }
 
         // Scale / RadiusScale changed at run time (ModMenu's sliders write _config directly). Called inside _stateLock.
@@ -817,7 +682,7 @@ namespace SnsLongReach
                         else if (type == 8 && Is(tn, "MtGeomOBB") && TryRead(mg + 0x60, out V3 ext) && Sane(ext)) sb.Append($" [obb extent {ext}]");
                         else sb.Append($" [type {type} {tn ?? "?"}, not read]");
                     }
-                    Write($"active hitbox {who} uid 0x{uid:X} (scale {_scale:0.##}/{_rscale:0.##}{(_config.SoloOnly && !_solo.Solo ? ", not solo: loaded sizes" : "")}):{sb}");
+                    Write($"active hitbox {who} uid 0x{uid:X} (scale {_scale:0.##}/{_rscale:0.##}):{sb}");
                 }
             }
             _activeNodes.Clear();

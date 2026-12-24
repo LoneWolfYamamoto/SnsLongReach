@@ -1,4 +1,4 @@
-# SnS Long Reach (SnsLongReach) 1.0.0
+# SnS Long Reach (SnsLongReach) 1.0.1
 
 Makes Sword & Shield attack hitboxes bigger: by default about twice the reach and twice the thickness (each can be set from 0.25 to 5 times). Damage and other attack values and save data are not changed.
 
@@ -23,6 +23,8 @@ Makes Sword & Shield attack hitboxes bigger: by default about twice the reach an
 
 No key is needed: install the mod and it works.
 
+- `F5` opens the settings menu: switch it on or off and set the reach (`Scale`) and thickness (`RadiusScale`) multipliers from x0.25 to x5 during play. A new multiplier takes effect shortly after you stop moving the slider.
+
 ## Settings
 
 | Setting | Default | Description |
@@ -37,11 +39,18 @@ No key is needed: install the mod and it works.
 | `ScanSeconds` | `0.5` | Seconds between checks of the loaded hitbox data. Allowed `0.1` to `10`. |
 | `WriteLog` | `false` | `true` writes the mod's own log file to the `logs` folder next to the DLL. With `false`, no log file or folder is created. |
 | `LogActiveHitboxes` | `false` | With `WriteLog` on: also logs the size of each of your hitboxes when the game turns it on. |
-| `SoloOnly` | `false` | `true`: the hitboxes are only changed while no other hunter is in the same stage as you and nobody else is in your quest; otherwise they are set back. `false`: they stay changed in multiplayer too. |
+
+## Settings menu (F5)
+
+- Press `F5` in the game to open the settings menu. It is built into this mod, so there is nothing else to download.
+- The menu lists all SharpPluginLoader mods you have installed. Most mods by LoneWolfYamamoto can be switched on and off and set up there while you play.
+- With several of these mods installed, there is still only one menu.
+- The menu starts in English and can be switched to Japanese. The language also applies to the settings screens of the mods. Its key (`MenuKey`), its language and the values you change are kept in `nativePC\plugins\CSharp\ModMenuSettings\ModMenuSettings.json`. Mods with a settings screen of their own keep their settings in their own json file.
+- A value you changed in the menu is used again at the next start, even if you edit the mod's config file. To change it, use the menu again, or delete `ModMenuSettings.json` while the game is closed.
 
 ## Multiplayer
 
-- By default the mod also works in multiplayer. A hit is decided on the PC of the player who attacks, so you really do get more hits. You also hit, trip and flinch your allies more often. To use the mod only when you play alone, set `SoloOnly` to `true`.
+- The mod also works in multiplayer. A hit is decided on the PC of the player who attacks, so you really do get more hits. You also hit, trip and flinch your allies more often.
 - The hitbox data is shared by every Sword & Shield hunter in your game. While your hitboxes are bigger, the hitboxes of other Sword & Shield hunters are also bigger on your screen. Their hits are decided on their own PCs.
 
 ## Known issues
@@ -55,7 +64,7 @@ No key is needed: install the mod and it works.
 
 ## Uninstallation
 
-Close the game and delete the folder `nativePC\plugins\CSharp\SnsLongReach`.
+Close the game and delete the folder `nativePC\plugins\CSharp\SnsLongReach`. When you have removed all mods by LoneWolfYamamoto, you can delete the folder `ModMenuSettings` too.
 
 ## Disclaimer
 
@@ -94,20 +103,20 @@ Source: https://github.com/LoneWolfYamamoto/SnsLongReach
 
 ### 使い方
 
-- 導入するだけで動きます。キー操作はありません。
+- 導入するだけで動きます。キー操作は要りません。
+- `F5` の設定メニュー：ゲームの途中で、オン/オフと、リーチの倍率（`Scale`）・太さの倍率（`RadiusScale`）を 0.25〜5 倍で変えられます。倍率は、バーを動かし終えて少したつと効きます。
 
 ### 主な設定
 
 - `Scale`（初期値 `2.0`）：リーチの倍率です。`2.0` で約 2 倍先まで届きます。箱の形の判定は、大きさもこの倍率で変わります。0.25〜5 の範囲で指定します。
 - `RadiusScale`（初期値 `2.0`）：球とカプセルの形の判定の太さの倍率です。0.25〜5 の範囲で指定します。
-- `SoloOnly`（初期値 `false`）：`true` にすると、同じ場所にほかのハンターがおらず、クエストに自分以外の参加者がいないときだけ判定を大きくします。
 - `Enabled`（初期値 `true`）：`false` にすると、判定を変えません。
 
 全設定は上の英語の Settings の表にあります。
 
 ### マルチプレイ
 
-- 初期設定ではマルチプレイでも働きます。当たりは攻撃した人の PC で決まるので、ヒット数が実際に増えます。味方に当てて転ばせたりひるませたりすることも増えます。ソロだけで使いたいときは `SoloOnly` を `true` にします。
+- マルチプレイでも働きます。当たりは攻撃した人の PC で決まるので、ヒット数が実際に増えます。味方に当てて転ばせたりひるませたりすることも増えます。
 - 判定データは自分のゲーム内の片手剣ハンター全員で共有されるため、判定を大きくしている間は、自分の画面ではほかの片手剣ハンターの判定も大きくなります。ほかの人の当たりは、その人の PC で決まります。
 
 ### 注意点
@@ -135,9 +144,18 @@ Source: https://github.com/LoneWolfYamamoto/SnsLongReach
 - zip をゲームフォルダ（`MonsterHunterWorld.exe` のある場所）に展開し、`nativePC\plugins\CSharp\SnsLongReach\SnsLongReach.dll` の位置に置かれるようにします。
 - 設定ファイル `nativePC\plugins\CSharp\SnsLongReach\SnsLongReach.json` は初回起動時に作られます。編集はゲームを閉じてから行ってください。
 
+### 設定メニュー（F5）
+
+- ゲーム中に `F5` を押すと、設定メニューが開きます。この MOD に入っているので、ほかに導入するものはありません。
+- メニューには、導入している SharpPluginLoader の MOD がすべて並びます。LoneWolfYamamoto の MOD は、ほとんどがゲーム中にオン/オフと設定を変えられます。
+- この作者の MOD を複数入れていても、メニューは 1 つだけです。
+- 初めは英語で、画面の上で日本語に切り替えられます。各 MOD の設定画面も同じ言語になります。メニューのキー（`MenuKey`）、言語、変えた値は `nativePC\plugins\CSharp\ModMenuSettings\ModMenuSettings.json` に残ります。自分の設定画面を持つ MOD の設定は、その MOD の json に残ります。
+- メニューで変えた値は、MOD の設定ファイルを書き換えても、次の起動でまた使われます。変えるときはメニューで変え直すか、ゲームを閉じて `ModMenuSettings.json` を削除してください。
+
 ### 削除
 
 - ゲームを閉じて `nativePC\plugins\CSharp\SnsLongReach` フォルダを削除します。
+- この作者の MOD をすべて削除したら、`ModMenuSettings` フォルダも削除できます。
 
 ### 注意
 
